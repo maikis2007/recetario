@@ -1,6 +1,6 @@
 from pathlib import Path
 import platform
-from os import system, environ, read
+from os import system, environ, read, path
 import sys
 import termios, tty
 import re
@@ -101,11 +101,8 @@ def obtener_recetas(ruta_categoria):
 def contar_recetas():
     return sum(1 for r in ruta_recetas.rglob("*") if r.is_file() and r.suffix.lower() == ".txt")
 
-def receta_existe(nombre_receta, nombre_categoria):
-    for archivo in (ruta_recetas / nombre_categoria).iterdir():
-        if archivo.is_file() and archivo.stem == nombre_receta and archivo.suffix.lower() == ".txt":
-            return True
-    return False
+def receta_existe(ruta_receta):
+    return path.exists(ruta_receta)
 
 def categoria_existe(nombre_categoria):
     carpeta = ruta_recetas / nombre_categoria
@@ -545,7 +542,7 @@ def crear_receta():
             elif not nombre_receta:
                 print("No has ingresado un nombre de receta")
                 esperar_limpiar()
-            elif receta_existe(nombre_receta, nombre_categoria):
+            elif receta_existe(Path(ruta_categoria, f"{nombre_receta}.txt")):
                 print("Has ingresado un nombre de receta que ya existe")
                 esperar_limpiar()
             else:
