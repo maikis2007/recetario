@@ -99,7 +99,25 @@ def obtener_recetas(ruta_categoria):
     return recetas, contenidos
 
 def contar_recetas():
-    return sum(1 for r in ruta_recetas.rglob("*") if r.is_file() and r.suffix.lower() == ".txt")
+    total = 0
+    for categoria in ruta_recetas.iterdir():
+        if categoria.is_dir():
+            total += sum(1 for archivo in categoria.iterdir()
+                         if archivo.is_file() and archivo.name.lower().endswith('.txt'))
+    return total
+
+def estado_recetario():
+    n_categorias = n_recetas = n_con_contenido = 0
+    for categoria in ruta_recetas.iterdir():
+        if not categoria.is_dir():
+            continue
+        n_categorias += 1
+        for archivo in categoria.iterdir():
+            if archivo.is_file() and archivo.name.lower().endswith('.txt'):
+                n_recetas += 1
+                if archivo.read_text().strip():
+                    n_con_contenido += 1
+    return n_categorias, n_recetas, n_con_contenido
 
 def receta_existe(ruta_receta):
     return path.exists(ruta_receta)
@@ -113,7 +131,7 @@ def categoria_existe(nombre_categoria):
 
 def listar_categorias(categorias, etiqueta_salir):
     for i, nombre in enumerate(categorias, start=1):
-        sin_recetas = " [Sin Recetas]" if not any((ruta_recetas / nombre).iterdir()) else ""
+        sin_recetas = " [Sin Recetas]" if not any((ruta_recetas / nombre).glob("*.txt")) else ""
         print(f"{i}. {nombre}{sin_recetas}")
     print(f"{len(categorias)+1}. {etiqueta_salir}")
 
@@ -656,12 +674,25 @@ def main():
     inicio()
     try:
         while True:
-            opcion = input("""[Opciones]
-1. Leer receta
+            n_categorias, n_recetas, n_con_contenido = estado_recetario()
+
+            etiqueta_leer = "Leer receta"
+            etiqueta_eliminar_receta = "Eliminar receta"
+            etiqueta_eliminar_categoria = "Eliminar categoría"
+
+            if not n_con_contenido:
+                etiqueta_leer = "Leer receta [No hay recetas con contenido]"
+            if not n_recetas:
+                etiqueta_eliminar_receta = "Eliminar receta [No hay recetas]"
+            if not n_categorias:
+                etiqueta_eliminar_categoria = "Eliminar categoría [No hay categorías]"
+
+            opcion = input(f"""[Opciones]
+1. {etiqueta_leer}
 2. Crear receta
 3. Crear categoría
-4. Eliminar receta
-5. Eliminar categoría
+4. {etiqueta_eliminar_receta}
+5. {etiqueta_eliminar_categoria}
 6. Volver a la bienvenida
 7. Finalizar programa
 \nSeleccione una opción: """)
