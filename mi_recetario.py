@@ -160,6 +160,16 @@ def crear_nombre(nombre_categoria=""):
         print(f"\n[Crear categoría]")
 
     nombre = ""
+    cursor = 0
+    longitud_previa = 0
+
+    def redibujar():
+        nonlocal longitud_previa
+        pad = max(0, longitud_previa - len(nombre))
+        sys.stdout.write("\r" + nombre + " " * pad)
+        sys.stdout.write("\b" * (len(nombre) + pad - cursor))
+        sys.stdout.flush()
+        longitud_previa = len(nombre) + pad
 
     try:
         if platform.system() == "Windows":
@@ -173,16 +183,24 @@ def crear_nombre(nombre_categoria=""):
                 elif tecla in (b'\r', b'\n'):
                     break
                 elif tecla == b'\x08':
-                    if nombre:
-                        nombre = nombre[:-1]
-                        print("\b \b", end='', flush=True)
+                    if cursor > 0:
+                        nombre = nombre[:cursor - 1] + nombre[cursor:]
+                        cursor -= 1
+                        redibujar()
                 elif tecla in (b'\x00', b'\xe0'):
-                    msvcrt.getch()
+                    tecla2 = msvcrt.getch()
+                    if tecla2 == b'K' and cursor > 0:
+                        cursor -= 1
+                        redibujar()
+                    elif tecla2 == b'M' and cursor < len(nombre):
+                        cursor += 1
+                        redibujar()
                 else:
                     tecla = tecla.decode("utf-8", errors="ignore")
                     if tecla_ok.fullmatch(tecla):
-                        nombre += tecla
-                        print(tecla, end="", flush=True)
+                        nombre = nombre[:cursor] + tecla + nombre[cursor:]
+                        cursor += 1
+                        redibujar()
         else:
             if not sys.stdin.isatty():
                 return input()
@@ -198,9 +216,10 @@ def crear_nombre(nombre_categoria=""):
                     elif tecla in ('\r', '\n'):
                         break
                     elif tecla in ('\x7f', '\b'):
-                        if nombre:
-                            nombre = nombre[:-1]
-                            print("\b \b", end="", flush=True)
+                        if cursor > 0:
+                            nombre = nombre[:cursor - 1] + nombre[cursor:]
+                            cursor -= 1
+                            redibujar()
                     elif tecla == '\x1b':
                         try:
                             set_read_mode(fd, 0, 2)
@@ -209,9 +228,16 @@ def crear_nombre(nombre_categoria=""):
                             set_read_mode(fd, 1, 0)
                         if not resto:
                             return None
+                        if resto.startswith(b'[D') and cursor > 0:
+                            cursor -= 1
+                            redibujar()
+                        elif resto.startswith(b'[C') and cursor < len(nombre):
+                            cursor += 1
+                            redibujar()
                     elif tecla_ok.fullmatch(tecla):
-                        nombre += tecla
-                        print(tecla, end='', flush=True)
+                        nombre = nombre[:cursor] + tecla + nombre[cursor:]
+                        cursor += 1
+                        redibujar()
             finally:
                 termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
     except KeyboardInterrupt:
@@ -677,11 +703,14 @@ def main():
             n_categorias, n_recetas, n_con_contenido = estado_recetario()
 
             etiqueta_leer = "Leer receta"
+            etiqueta_crear_receta = "Crear receta"
             etiqueta_eliminar_receta = "Eliminar receta"
             etiqueta_eliminar_categoria = "Eliminar categoría"
 
             if not n_con_contenido:
                 etiqueta_leer = "Leer receta [No hay recetas con contenido]"
+            if not n_categorias:
+                etiqueta_crear_receta = "Crear receta [No hay categorías]"
             if not n_recetas:
                 etiqueta_eliminar_receta = "Eliminar receta [No hay recetas]"
             if not n_categorias:
@@ -689,7 +718,7 @@ def main():
 
             opcion = input(f"""[Opciones]
 1. {etiqueta_leer}
-2. Crear receta
+2. {etiqueta_crear_receta}
 3. Crear categoría
 4. {etiqueta_eliminar_receta}
 5. {etiqueta_eliminar_categoria}
