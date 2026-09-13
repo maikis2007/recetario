@@ -24,6 +24,7 @@ tecla_ok = re.compile(r"[A-Za-z0-9_-]")
 
 # ── Terminal ──────────────────────────────────────────────────────────────────
 
+# Limpia la consola según el sistema operativo (o deja líneas vacías si no hay terminal)
 def limpiar_pantalla():
     if platform.system() == "Windows":
         system("cls")
@@ -36,6 +37,8 @@ def finalizar_programa():
     print("\nSaliendo del programa ...")
     exit()
 
+# Espera una sola tecla en "modo crudo": el programa se pausa hasta pulsar Enter.
+# Ctrl+C aquí termina el programa directamente.
 def esperar_enter():
     print("\nPresiona Enter para continuar ...", end='', flush=True)
     try:
@@ -78,6 +81,8 @@ def error():
     print("Has ingresado algo inválido")
     esperar_limpiar()
 
+# Configura VMIN/VTIME del terminal: con VMIN=0 una lectura devuelve lo que haya
+# inmediatamente (sin bloquear). Se usa para capturar secuencias de teclas de flecha.
 def set_read_mode(fd, vmin, vtime_ds):
     attrs = termios.tcgetattr(fd)
     attrs[6][termios.VMIN] = vmin
@@ -87,9 +92,11 @@ def set_read_mode(fd, vmin, vtime_ds):
 
 # ── Helpers de datos ──────────────────────────────────────────────────────────
 
+# Devuelve los nombres de las carpetas de nivel superior: cada una es una categoría
 def obtener_categorias():
     return [c.name for c in ruta_recetas.iterdir() if c.is_dir()]
 
+# Devuelve las recetas (.txt) de una categoría y su contenido ya leído
 def obtener_recetas(ruta_categoria):
     recetas, contenidos = [], []
     for archivo in ruta_categoria.iterdir():
@@ -98,6 +105,7 @@ def obtener_recetas(ruta_categoria):
             recetas.append(archivo)
     return recetas, contenidos
 
+# Cuenta todas las recetas .txt existentes recorriendo el sistema de archivos
 def contar_recetas():
     total = 0
     for categoria in ruta_recetas.iterdir():
@@ -106,6 +114,8 @@ def contar_recetas():
                          if archivo.is_file() and archivo.name.lower().endswith('.txt'))
     return total
 
+# Calcula, recorriendo el recetario: n.º de categorías, n.º de recetas y n.º de
+# recetas con contenido. El resultado se usa para decorar las opciones del menú.
 def estado_recetario():
     n_categorias = n_recetas = n_con_contenido = 0
     for categoria in ruta_recetas.iterdir():
@@ -130,12 +140,14 @@ def categoria_existe(nombre_categoria):
 # ── Helpers de menú ───────────────────────────────────────────────────────────
 
 def listar_categorias(categorias, etiqueta_salir):
+    # Marca con "[Sin Recetas]" si la carpeta no contiene ningún archivo .txt
     for i, nombre in enumerate(categorias, start=1):
         sin_recetas = " [Sin Recetas]" if not any((ruta_recetas / nombre).glob("*.txt")) else ""
         print(f"{i}. {nombre}{sin_recetas}")
     print(f"{len(categorias)+1}. {etiqueta_salir}")
 
 def listar_recetas(recetas, contenidos, etiqueta_salir):
+    # Marca con "[Sin Contenido]" las recetas cuyo archivo está vacío
     for i, (receta, contenido) in enumerate(zip(recetas, contenidos), start=1):
         sin_contenido = " [Sin Contenido]" if contenido.strip() == "" else ""
         print(f"{i}. {receta.stem}{sin_contenido}")
@@ -150,6 +162,8 @@ def pedir_seleccion(prompt, n_opciones):
 
 # ── Entrada de nombres ────────────────────────────────────────────────────────
 
+# Captura el nombre tecla a tecla en "modo crudo" (sin usar input), con soporte de
+# flechas y backspace. Esc cancela la captura y devuelve None.
 def crear_nombre(nombre_categoria=""):
     print("Para volver presione \"Esc\"")
     print("Debe haber un nombre y ser nuevo")
@@ -163,6 +177,8 @@ def crear_nombre(nombre_categoria=""):
     cursor = 0
     longitud_previa = 0
 
+    # Vuelve a pintar la línea actual borrando el sobrante de la entrada anterior
+    # y recolocando el cursor según su posición dentro del nombre
     def redibujar():
         nonlocal longitud_previa
         pad = max(0, longitud_previa - len(nombre))
@@ -221,6 +237,8 @@ def crear_nombre(nombre_categoria=""):
                             cursor -= 1
                             redibujar()
                     elif tecla == '\x1b':
+                        # Esc: leemos las teclas siguientes con una espera corta para
+                        # decidir si es una cancelación o una flecha ([D izq / [C der)
                         try:
                             set_read_mode(fd, 0, 2)
                             resto = read(fd, 64)
@@ -252,6 +270,8 @@ def crear_nombre(nombre_categoria=""):
 
 # ── Entrada de contenido (sin prompt_toolkit) ─────────────────────────────────
 
+# Editor de contenido sin prompt_toolkit (modo crudo): se va tecleando línea a línea,
+# "FIN" guarda el contenido y Esc (sin texto pendiente) sale sin guardar.
 def crear_contenido_receta_multilinea(nombre_receta):
     TAB_SIZE = 4
 
@@ -261,6 +281,8 @@ def crear_contenido_receta_multilinea(nombre_receta):
 
     lineas = []
     linea_actual = ""
+    # chunks guarda el ancho (en caracteres) de cada cosa escrita para que el backspace
+    # borre por completo lo insertado, incluidos los tabs (4 espacios) de una sola pulsación
     chunks = []
 
     try:
@@ -366,6 +388,8 @@ def crear_contenido_receta_multilinea(nombre_receta):
 
 # ── Entrada de contenido (con prompt_toolkit) ─────────────────────────────────
 
+# Guarda (texto, cursor) del búfer en el historial para Undo/Redo. Si se deshace y
+# luego se edita, se recortan las ramas de redo posteriores (hist_i).
 def _push_state(history, hist_i, applying, buf):
     if applying:
         return history, hist_i
@@ -378,15 +402,19 @@ def _push_state(history, hist_i, applying, buf):
     hist_i = len(history) - 1
     return history, hist_i
 
+# Restaura en el búfer el texto y la posición de cursor de un estado guardado
 def _apply_history_state(buf, history, hist_i):
     text, pos = history[hist_i]
     buf.document = Document(text, pos)
 
+# Versión del editor de contenido con prompt_toolkit: añade historial, más atajos y
+# edición multilínea. Es la que se usa por defecto cuando la librería está instalada.
 def crear_contenido_receta_prompt_toolkit(nombre_receta):
     TAB_SIZE = 4
     kb = KeyBindings()
     buf = None
 
+    # El historial de Undo/Redo comienza con el búfer vacío (texto="", cursor=0)
     history = [("", 0)]
     hist_i = 0
     applying = False
@@ -403,6 +431,7 @@ def crear_contenido_receta_prompt_toolkit(nombre_receta):
     def _(event):
         event.app.current_buffer.insert_text(" " * TAB_SIZE)
 
+    # Ctrl+K: elimina la línea completa en la que se encuentra el cursor
     @kb.add("c-k")
     def _(event):
         buf = event.app.current_buffer
@@ -432,10 +461,13 @@ def crear_contenido_receta_prompt_toolkit(nombre_receta):
     def _(event):
         raise KeyboardInterrupt
 
+    # Captura Ctrl+D únicamente con el búfer vacío (para que no borre nada);
+    # con texto escrito se conserva el comportamiento por defecto.
     @kb.add("c-d", filter=Condition(lambda: buf is not None and buf.text == ""), eager=True)
     def _(event):
         return
 
+    # Ctrl+Z / Ctrl+R: deshacer/rehacer recorriendo el historial de estados
     @kb.add("c-z", eager=True)
     def _(event):
         nonlocal hist_i, applying
@@ -502,6 +534,8 @@ def inicio():
     print(f"Nro. de recetas: {contar_recetas()}")
     esperar_limpiar()
 
+# Pantalla "Leer receta": dos niveles de selección — categoría y receta. En cada
+# vuelta se relee el disco para reflejar cambios hechos por otras opciones.
 def leer_receta():
     limpiar_pantalla()
     while True:
@@ -554,6 +588,8 @@ def leer_receta():
                     print()
             esperar_limpiar()
 
+# Pantalla "Crear receta": elige categoría, pide el nombre de la receta (debe ser
+# nuevo) y, si pasa las validaciones, captura su contenido y lo guarda en .txt.
 def crear_receta():
     limpiar_pantalla()
     while True:
@@ -600,6 +636,7 @@ def crear_receta():
                 esperar_limpiar()
                 break
 
+# Pantalla "Crear categoría": pide el nombre y crea la carpeta correspondiente.
 def crear_categoria():
     limpiar_pantalla()
     while True:
@@ -620,6 +657,7 @@ def crear_categoria():
             esperar_limpiar()
             break
 
+# Pantalla "Eliminar receta": borra físicamente del disco el archivo .txt elegido.
 def eliminar_receta():
     limpiar_pantalla()
     while True:
@@ -666,6 +704,7 @@ def eliminar_receta():
             print("Receta eliminada con éxito")
             esperar_limpiar()
 
+# Pantalla "Eliminar categoría": borra la carpeta completa junto con sus recetas.
 def eliminar_categoria():
     limpiar_pantalla()
     while True:
@@ -696,6 +735,9 @@ def eliminar_categoria():
 
 # ── Punto de entrada ──────────────────────────────────────────────────────────
 
+# Punto de entrada: muestra la bienvenida y entra en el bucle principal del menú.
+# Las etiquetas de las opciones cambian dinámicamente (ej. "[No hay categorías]")
+# según el estado actual del recetario.
 def main():
     inicio()
     try:
